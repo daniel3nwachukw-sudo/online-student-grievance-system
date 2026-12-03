@@ -20,7 +20,7 @@ test('tracking codes reject ambiguous characters and incorrect lengths', () => {
 
 test('equivalent formatted tracking codes resolve to one lookup ID', () => {
   const first = normalizeAnonymousTrackingCode('ABCD-EFGH-JKMN-PQRS');
-  const second = normalizeAnonymousTrackingCode('abcdefghijklmnopqrs');
+  const second = normalizeAnonymousTrackingCode('abcdefghjkmnpqrs');
 
   assert.ok(first);
   assert.ok(second);
