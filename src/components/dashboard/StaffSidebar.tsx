@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { signOut } from 'firebase/auth';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { doc, onSnapshot } from 'firebase/firestore';
 import {
   LayoutDashboard,
   ClipboardList,
@@ -22,7 +23,7 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { auth } from '@/src/lib/firebase';
+import { auth, db } from '@/src/lib/firebase';
 
 const navItems = [
   { label: 'Dashboard', href: '/dashboard/staff', icon: LayoutDashboard },
@@ -42,6 +43,47 @@ export default function StaffSidebar() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
+
+  useEffect(() => {
+    let unsubscribeProfile = () => {};
+    let redirecting = false;
+
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      unsubscribeProfile();
+      if (!user) {
+        router.replace('/signin');
+        return;
+      }
+
+      unsubscribeProfile = onSnapshot(
+        doc(db, 'users', user.uid),
+        (snapshot) => {
+          if (!snapshot.exists()) {
+            if (!redirecting) {
+              redirecting = true;
+              void signOut(auth).finally(() => router.replace('/signin'));
+            }
+            return;
+          }
+
+          const role = snapshot.data().role;
+          if (role === 'student') {
+            router.replace('/dashboard/student');
+          } else if (role !== 'staff' && role !== 'admin') {
+            router.replace('/signin');
+          }
+        },
+        (error) => {
+          console.error('Unable to watch staff profile role:', error);
+        }
+      );
+    });
+
+    return () => {
+      unsubscribeAuth();
+      unsubscribeProfile();
+    };
+  }, [router]);
 
   const closeSidebar = () => setOpen(false);
 

@@ -177,6 +177,7 @@ export default function ComplaintResponsePage() {
                   >
                     <option value="Pending">Pending</option>
                     <option value="In Progress">In Progress</option>
+                    <option value="Ignored">Ignored</option>
                     <option value="Resolved">Resolved</option>
                     <option value="Rejected">Rejected</option>
                   </select>

@@ -22,6 +22,8 @@ type Complaint = {
   description: string;
   category?: string;
   status?: string;
+  response?: string;
+  rejectionReason?: string;
   anonymous?: boolean;
   createdAt?:
     | {
@@ -31,8 +33,26 @@ type Complaint = {
     | null;
 };
 
-function StatusBadge({ status }: { status?: string }) {
-  const value = (status || 'Pending').toLowerCase();
+function StatusBadge({ status, response }: { status?: string; response?: string }) {
+  const rawStatus = (status || 'Pending').toLowerCase();
+  const value =
+    response?.trim() && rawStatus.includes('pending') ? 'responded' : rawStatus;
+
+  if (value.includes('ignore')) {
+    return (
+      <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">
+        Ignored
+      </span>
+    );
+  }
+
+  if (value.includes('respond')) {
+    return (
+      <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+        Responded
+      </span>
+    );
+  }
 
   if (value === 'resolved') {
     return (
@@ -138,6 +158,7 @@ export default function ComplaintPage() {
             description: complaint.description || '',
             category: complaint.category || '',
             status: complaint.status || 'Pending',
+            response: complaint.response || complaint.rejectionReason || '',
             anonymous: complaint.anonymous || false,
             createdAt: complaint.createdAt || null,
           };
@@ -270,9 +291,13 @@ export default function ComplaintPage() {
                     <p className="mt-1 text-sm text-slate-500">
                       Submitted: {formatDateTime(c.createdAt)}
                     </p>
+                    <p className="mt-2 line-clamp-2 text-sm text-slate-600">
+                      <span className="font-medium">Staff feedback: </span>
+                      {c.response || 'No feedback from staff yet.'}
+                    </p>
                   </div>
 
-                  <StatusBadge status={c.status} />
+                  <StatusBadge status={c.status} response={c.response} />
 
                   <Link
                     href={`/complaint/${c.id}`}

@@ -49,17 +49,20 @@ type AnonymousTrackingResult = {
   category: string;
   status: string;
   response: string;
+  rejectionReason?: string;
   createdAtMs: number | null;
   attachments: ComplaintAttachment[];
 };
 
-type Step = 'pending' | 'inprogress' | 'resolved' | 'rejected';
+type Step = 'pending' | 'inprogress' | 'responded' | 'resolved' | 'rejected' | 'ignored';
 
-function normalizeStatus(status?: string): Step {
+function normalizeStatus(status?: string, response?: string): Step {
   const value = (status || 'pending').toLowerCase();
 
+  if (value.includes('ignore')) return 'ignored';
   if (value.includes('reject')) return 'rejected';
   if (value.includes('resolve')) return 'resolved';
+  if (value.includes('respond') || response?.trim()) return 'responded';
   if (value.includes('progress') || value.includes('ongoing') || value.includes('working'))
     return 'inprogress';
   return 'pending';
@@ -79,18 +82,15 @@ function formatDateTime(createdAt?: ComplaintItem['createdAt']) {
   })}`;
 }
 
-function TrackLine({ status }: { status?: string }) {
-  const step = normalizeStatus(status);
+function TrackLine({ status, response }: { status?: string; response?: string }) {
+  const step = normalizeStatus(status, response);
 
-  const pendingDone = step === 'pending' || step === 'inprogress' || step === 'resolved';
-  const inProgressDone = step === 'inprogress' || step === 'resolved';
-  const resolvedDone = step === 'resolved';
-
-  if (step === 'rejected') {
+  if (step === 'rejected' || step === 'ignored') {
+    const closedLabel = step === 'ignored' ? 'Ignored' : 'Rejected';
     return (
       <div className="mt-5">
         <div className="mb-3 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-red-600">
-          <span>Rejected</span>
+          <span>{closedLabel}</span>
           <span>Closed</span>
         </div>
         <div className="relative h-2 rounded-full bg-red-500">
@@ -98,39 +98,52 @@ function TrackLine({ status }: { status?: string }) {
         </div>
         <div className="mt-3 flex items-center gap-2 text-sm font-medium text-red-600">
           <XCircle size={16} />
-          Complaint was rejected.
+          {step === 'ignored'
+            ? 'Complaint was marked as ignored.'
+            : 'Complaint was rejected.'}
         </div>
       </div>
     );
   }
 
+  const steps = [
+    { key: 'pending' as const, label: 'Pending', color: 'bg-yellow-400', text: 'text-yellow-700' },
+    { key: 'inprogress' as const, label: 'In Progress', color: 'bg-orange-500', text: 'text-orange-700' },
+    { key: 'responded' as const, label: 'Responded', color: 'bg-blue-500', text: 'text-blue-700' },
+    { key: 'resolved' as const, label: 'Resolved', color: 'bg-green-500', text: 'text-green-700' },
+  ];
+  const activeIndex = steps.findIndex((item) => item.key === step);
+
   return (
     <div className="mt-5">
       <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide">
-        <span className={pendingDone ? 'text-yellow-600' : 'text-slate-400'}>Pending</span>
-        <span className={inProgressDone ? 'text-orange-600' : 'text-slate-400'}>In Progress</span>
-        <span className={resolvedDone ? 'text-green-600' : 'text-slate-400'}>Resolved</span>
+        {steps.map((item, index) => (
+          <span
+            key={item.key}
+            className={index <= activeIndex ? item.text : 'text-slate-400'}
+          >
+            {item.label}
+          </span>
+        ))}
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        <StepBlock
-          label="Pending"
-          active={pendingDone}
-          color="bg-yellow-400"
-          text="text-yellow-700"
-        />
-        <StepBlock
-          label="In Progress"
-          active={inProgressDone}
-          color="bg-orange-500"
-          text="text-orange-700"
-        />
-        <StepBlock
-          label="Resolved"
-          active={resolvedDone}
-          color="bg-green-500"
-          text="text-green-700"
-        />
+      <div
+        role="progressbar"
+        aria-label={`Complaint progress: ${steps[activeIndex]?.label || 'Pending'}`}
+        aria-valuemin={0}
+        aria-valuemax={steps.length - 1}
+        aria-valuenow={activeIndex}
+        className="mt-3 grid grid-cols-4 gap-1.5 sm:gap-2"
+      >
+        {steps.map((item, index) => (
+          <StepBlock
+            key={item.key}
+            label={item.label}
+            active={index <= activeIndex}
+            color={item.color}
+            text={item.text}
+          />
+        ))}
       </div>
 
       <div className="mt-4 flex items-center gap-2 text-sm font-medium text-slate-600">
@@ -144,6 +157,12 @@ function TrackLine({ status }: { status?: string }) {
           <>
             <AlertTriangle size={16} className="text-orange-500" />
             <span>Staff is working on it.</span>
+          </>
+        )}
+        {step === 'responded' && (
+          <>
+            <CircleCheckBig size={16} className="text-blue-500" />
+            <span>Staff has responded. Check the feedback below.</span>
           </>
         )}
         {step === 'resolved' && (
@@ -265,6 +284,15 @@ export default function TrackComplaintPage() {
               category: data.category || '',
               status: data.status || 'Pending',
               createdAt: data.createdAt || null,
+              response: data.response || data.rejectionReason || '',
+              attachments: Array.isArray(data.attachments)
+                ? data.attachments.filter(
+                    (attachment): attachment is ComplaintAttachment =>
+                      typeof attachment?.name === 'string' &&
+                      typeof attachment?.path === 'string' &&
+                      typeof attachment?.contentType === 'string'
+                  )
+                : [],
             };
           });
 
@@ -291,10 +319,14 @@ export default function TrackComplaintPage() {
   const stats = useMemo(() => {
     return {
       total: complaints.length,
-      pending: complaints.filter((c) => normalizeStatus(c.status) === 'pending').length,
-      progress: complaints.filter((c) => normalizeStatus(c.status) === 'inprogress').length,
-      resolved: complaints.filter((c) => normalizeStatus(c.status) === 'resolved').length,
-      rejected: complaints.filter((c) => normalizeStatus(c.status) === 'rejected').length,
+      pending: complaints.filter((c) => normalizeStatus(c.status, c.response) === 'pending').length,
+      progress: complaints.filter((c) => normalizeStatus(c.status, c.response) === 'inprogress').length,
+      responded: complaints.filter((c) => normalizeStatus(c.status, c.response) === 'responded').length,
+      resolved: complaints.filter((c) => normalizeStatus(c.status, c.response) === 'resolved').length,
+      closed: complaints.filter((c) => {
+        const status = normalizeStatus(c.status, c.response);
+        return status === 'rejected' || status === 'ignored';
+      }).length,
     };
   }, [complaints]);
 
@@ -328,11 +360,13 @@ export default function TrackComplaintPage() {
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-6">
           <StatCard icon={FileText} label="Total" value={stats.total} />
           <StatCard icon={Clock3} label="Pending" value={stats.pending} />
           <StatCard icon={AlertTriangle} label="In Progress" value={stats.progress} />
+          <StatCard icon={CircleCheckBig} label="Responded" value={stats.responded} />
           <StatCard icon={CircleCheckBig} label="Resolved" value={stats.resolved} />
+          <StatCard icon={XCircle} label="Closed" value={stats.closed} />
         </div>
 
         <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
@@ -377,14 +411,24 @@ export default function TrackComplaintPage() {
                     {anonymousComplaint.category || 'General'} · Anonymous
                   </p>
                 </div>
-                <StatusTag status={normalizeStatus(anonymousComplaint.status)} />
+                <StatusTag status={normalizeStatus(
+                  anonymousComplaint.status,
+                  anonymousComplaint.response || anonymousComplaint.rejectionReason
+                )} />
               </div>
-              <TrackLine status={anonymousComplaint.status} />
-              {anonymousComplaint.response ? (
+              <TrackLine
+                status={anonymousComplaint.status}
+                response={anonymousComplaint.response || anonymousComplaint.rejectionReason}
+              />
+              {anonymousComplaint.response || anonymousComplaint.rejectionReason ? (
                 <div className="mt-4 rounded-xl bg-white p-4">
-                  <h4 className="font-semibold text-slate-900">Staff response</h4>
+                  <h4 className="font-semibold text-slate-900">
+                    {anonymousComplaint.status.toLowerCase().includes('reject')
+                      ? 'Staff feedback'
+                      : 'Staff response'}
+                  </h4>
                   <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">
-                    {anonymousComplaint.response}
+                    {anonymousComplaint.response || anonymousComplaint.rejectionReason}
                   </p>
                 </div>
               ) : null}
@@ -419,7 +463,7 @@ export default function TrackComplaintPage() {
           ) : (
             <div className="space-y-4 p-5">
               {complaints.map((item) => {
-                const step = normalizeStatus(item.status);
+                const step = normalizeStatus(item.status, item.response);
                 return (
                   <article
                     key={item.id}
@@ -447,7 +491,26 @@ export default function TrackComplaintPage() {
                       </p>
                     ) : null}
 
-                    <TrackLine status={item.status} />
+                    <TrackLine status={item.status} response={item.response} />
+
+                    <div className="mt-4 rounded-2xl border border-blue-100 bg-white p-4">
+                      <h4 className="font-semibold text-slate-900">
+                        {step === 'rejected' ? 'Staff feedback' : 'Staff response'}
+                      </h4>
+                      <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">
+                        {item.response || 'No feedback from staff yet.'}
+                      </p>
+                    </div>
+
+                    {item.attachments?.length ? (
+                      <div className="mt-4 rounded-2xl border border-slate-100 bg-white p-4">
+                        <h4 className="mb-2 font-semibold text-slate-900">Attachments</h4>
+                        <ComplaintAttachments
+                          complaintId={item.id}
+                          attachments={item.attachments}
+                        />
+                      </div>
+                    ) : null}
 
                     <div className="mt-5 flex items-center justify-end">
                       <Link
@@ -489,6 +552,30 @@ function StatusTag({ status }: { status: Step }) {
     return (
       <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">
         Resolved
+      </span>
+    );
+  }
+
+  if (status === 'responded') {
+    return (
+      <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+        Responded
+      </span>
+    );
+  }
+
+  if (status === 'ignored') {
+    return (
+      <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">
+        Ignored
+      </span>
+    );
+  }
+
+  if (status === 'rejected') {
+    return (
+      <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-700">
+        Rejected
       </span>
     );
   }

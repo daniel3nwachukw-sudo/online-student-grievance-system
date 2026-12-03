@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import {
   LayoutDashboard,
   FileText,
@@ -27,6 +27,7 @@ type UserInfo = {
   department?: string;
   level?: string;
   matricNo?: string;
+  matricNumber?: string;
 };
 
 const navItems = [
@@ -48,19 +49,55 @@ export default function StudentSidebar() {
   const [userMeta, setUserMeta] = useState('Student');
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (!user) return;
+    let unsubscribeProfile = () => {};
+    let redirecting = false;
 
-      const snap = await getDoc(doc(db, 'users', user.uid));
-      if (!snap.exists()) return;
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      unsubscribeProfile();
+      if (!user) {
+        router.replace('/signin');
+        return;
+      }
 
-      const data = snap.data() as UserInfo;
-      setUserName(data.fullName || user.displayName || 'Student');
-      setUserMeta([data.department, data.level, data.matricNo].filter(Boolean).join(' • ') || 'Student');
+      unsubscribeProfile = onSnapshot(
+        doc(db, 'users', user.uid),
+        (snap) => {
+          if (!snap.exists()) {
+            if (!redirecting) {
+              redirecting = true;
+              void signOut(auth).finally(() => router.replace('/signin'));
+            }
+            return;
+          }
+
+          const data = snap.data() as UserInfo;
+          if (data.role === 'staff' || data.role === 'admin') {
+            router.replace('/dashboard/staff');
+            return;
+          }
+          if (data.role !== 'student') {
+            router.replace('/signin');
+            return;
+          }
+
+          setUserName(data.fullName || user.displayName || 'Student');
+          setUserMeta(
+            [data.department, data.level, data.matricNumber || data.matricNo]
+              .filter(Boolean)
+              .join(' • ') || 'Student'
+          );
+        },
+        (error) => {
+          console.error('Unable to watch student profile role:', error);
+        }
+      );
     });
 
-    return unsubscribe;
-  }, []);
+    return () => {
+      unsubscribeAuth();
+      unsubscribeProfile();
+    };
+  }, [router]);
 
   async function handleLogout() {
     await signOut(auth);

@@ -4,6 +4,7 @@ import { useEffect, useState, ChangeEvent, FormEvent } from 'react';
 import Link from 'next/link';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from '@/src/lib/firebase';
+import { ShieldCheck } from 'lucide-react';
 import { useUserProfile } from '@/src/hooks/useUserProfile';
 import { checkModeration } from '@/src/lib/moderation';
 import { submitGrievance } from '@/src/lib/firebase';

@@ -90,6 +90,15 @@ exports.deleteManagedUser = onCall(async (request) => {
   [...byReporterId.docs, ...byStudentId.docs].forEach((complaint) => {
     complaints.set(complaint.ref.path, complaint.ref);
   });
+  const anonymousComplaintSnapshots = await Promise.all(
+    trackersSnapshot.docs
+      .map((tracker) => tracker.data().complaintId)
+      .filter((complaintId) => typeof complaintId === 'string')
+      .map((complaintId) => db.collection('complaints').doc(complaintId).get())
+  );
+  anonymousComplaintSnapshots.forEach((complaint) => {
+    if (complaint.exists) complaints.set(complaint.ref.path, complaint.ref);
+  });
 
   const operations = Array.from(complaints.values()).map((complaintRef) => (batch) => {
     batch.update(complaintRef, {
@@ -204,6 +213,7 @@ exports.lookupAnonymousComplaint = onCall(async (request) => {
     category: complaint.category || '',
     status: complaint.status || 'Pending',
     response: complaint.response || '',
+    rejectionReason: complaint.rejectionReason || '',
     createdAtMs:
       complaint.createdAt && typeof complaint.createdAt.toMillis === 'function'
         ? complaint.createdAt.toMillis()

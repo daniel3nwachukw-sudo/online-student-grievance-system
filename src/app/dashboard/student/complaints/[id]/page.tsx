@@ -23,6 +23,8 @@ type Complaint = {
   category?: string;
   department?: string;
   status?: string;
+  response?: string;
+  rejectionReason?: string;
   anonymous?: boolean;
   reporterName?: string;
   reporterDepartment?: string;
@@ -40,6 +42,22 @@ type Complaint = {
 
 function StatusBadge({ status }: { status?: string }) {
   const value = (status || 'Pending').toLowerCase();
+
+  if (value.includes('ignore')) {
+    return (
+      <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">
+        Ignored
+      </span>
+    );
+  }
+
+  if (value.includes('respond')) {
+    return (
+      <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+        Responded
+      </span>
+    );
+  }
 
   if (value === 'resolved') {
     return (
@@ -159,6 +177,8 @@ export default function ComplaintDetailPage() {
         category: data.category || '',
         department: data.department || '',
         status: data.status || 'Pending',
+        response: data.response || '',
+        rejectionReason: data.rejectionReason || '',
         anonymous: data.anonymous || false,
         reporterName: data.reporterName || '',
         reporterDepartment: data.reporterDepartment || '',
@@ -250,6 +270,16 @@ export default function ComplaintDetailPage() {
                 </h2>
                 <p className="mt-3 whitespace-pre-wrap text-slate-700">
                   {complaint.description}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-blue-100 bg-blue-50 p-5">
+                <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+                  <MessageSquareText size={18} className="text-blue-600" />
+                  Staff feedback
+                </h2>
+                <p className="mt-3 whitespace-pre-wrap text-slate-700">
+                  {complaint.response || complaint.rejectionReason || 'No feedback from staff yet.'}
                 </p>
               </div>
 

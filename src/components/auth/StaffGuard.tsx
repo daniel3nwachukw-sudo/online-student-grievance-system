@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
 import { auth, db } from '@/src/lib/firebase';
 
@@ -11,24 +11,42 @@ export default function StaffGuard({ children }: { children: React.ReactNode }) 
   const router = useRouter();
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    let unsubscribeProfile = () => {};
+
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      unsubscribeProfile();
       if (!user) {
         router.replace('/signin');
         return;
       }
 
-      const snap = await getDoc(doc(db, 'users', user.uid));
-      const role = snap.exists() ? snap.data().role : 'student';
+      unsubscribeProfile = onSnapshot(
+        doc(db, 'users', user.uid),
+        (snap) => {
+          if (!snap.exists()) {
+            router.replace('/signin');
+            return;
+          }
 
-      if (role !== 'staff' && role !== 'admin') {
-        router.replace('/dashboard/student');
-        return;
-      }
+          const role = snap.data().role;
+          if (role !== 'staff' && role !== 'admin') {
+            router.replace('/dashboard/student');
+            return;
+          }
 
-      setChecking(false);
+          setChecking(false);
+        },
+        (error) => {
+          console.error('Unable to verify staff access:', error);
+          router.replace('/signin');
+        }
+      );
     });
 
-    return unsubscribe;
+    return () => {
+      unsubscribeAuth();
+      unsubscribeProfile();
+    };
   }, [router]);
 
   if (checking) {
