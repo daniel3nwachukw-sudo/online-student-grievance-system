@@ -30,10 +30,13 @@ A responsive Next.js + TypeScript web application for student complaint reportin
 - `src/lib/` — Firebase helpers, validation, and type definitions
 - `functions/` — complaint tracking, attachment access, and push-notification callables
 - `src/app/api/staff/users/[userId]/route.ts` — staff-only user deletion API hosted by Vercel
+- `db/migrations/` — initial PostgreSQL schema for the planned Firebase migration
 - `firebase.json` — Firebase Hosting, Firestore rules, and Cloud Functions
 - `firestore.rules` — Firestore security rules
 
 Cloud Functions deployment requires the Firebase Blaze plan. The user-deletion API runs on Vercel and uses the server-only `FIREBASE_SERVICE_ACCOUNT` environment variable. Phone push notifications also require HTTPS and user permission; on iOS, the site must be added to the Home Screen.
+
+The PostgreSQL schema is a migration starting point only. The live application still uses Firebase; do not switch traffic or remove Firebase data until the Clerk, Neon, Blob, and Web Push migrations have been completed and verified.
 
 ## Next Steps
 
