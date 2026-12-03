@@ -10,7 +10,6 @@ import {
 } from 'firebase/firestore';
 import {
   deleteObject,
-  getDownloadURL,
   getStorage,
   ref,
   uploadBytes,
@@ -49,7 +48,7 @@ export type SubmitGrievanceInput = {
 
 export type ComplaintAttachment = {
   name: string;
-  url: string;
+  path: string;
   contentType: string;
 };
 
@@ -93,7 +92,7 @@ export async function submitGrievance(data: SubmitGrievanceInput) {
 
         return {
           name: file.name,
-          url: await getDownloadURL(attachmentRef),
+          path: attachmentRef.fullPath,
           contentType: file.type,
         };
       })

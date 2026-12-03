@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db, type ComplaintAttachment } from '@/src/lib/firebase';
+import ComplaintAttachments from '@/src/components/dashboard/ComplaintAttachments';
 import DashboardLayout from '@/src/components/dashboard/DashboardLayout';
 import StaffSidebar from '@/src/components/dashboard/StaffSidebar';
 import { ArrowLeft, Send, CheckCircle2, Loader2 } from 'lucide-react';
@@ -60,7 +61,7 @@ export default function ComplaintResponsePage() {
             ? data.attachments.filter(
                 (attachment): attachment is ComplaintAttachment =>
                   typeof attachment?.name === 'string' &&
-                  typeof attachment?.url === 'string' &&
+                  typeof attachment?.path === 'string' &&
                   typeof attachment?.contentType === 'string'
               )
             : [],
@@ -139,20 +140,9 @@ export default function ComplaintResponsePage() {
               {complaint.attachments?.length ? (
                 <div className="mt-5 rounded-2xl bg-slate-50 p-4">
                   <h3 className="font-semibold text-slate-900">Attachments</h3>
-                  <ul className="mt-2 space-y-2 text-sm">
-                    {complaint.attachments.map((attachment) => (
-                      <li key={attachment.url}>
-                        <a
-                          href={attachment.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="break-all font-medium text-emerald-700 hover:underline"
-                        >
-                          {attachment.name}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="mt-2 text-sm">
+                    <ComplaintAttachments complaintId={complaint.id} attachments={complaint.attachments} />
+                  </div>
                 </div>
               ) : null}
 

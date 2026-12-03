@@ -8,6 +8,7 @@
     "export": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "node --test functions/tests/anonymous-tracking.test.js",
     "emulate": "firebase emulators:start",
     "emulate:export": "firebase emulators:export ./emulator-export",
     "emulate:import": "firebase emulators:start --import=./emulator-export",

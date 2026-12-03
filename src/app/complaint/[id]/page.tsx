@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { doc, getDoc } from 'firebase/firestore';
 import { db, type ComplaintAttachment } from '@/src/lib/firebase';
+import ComplaintAttachments from '@/src/components/dashboard/ComplaintAttachments';
 
 type Complaint = {
   id: string;
@@ -125,20 +126,9 @@ export default function ComplaintDetailsPage() {
           {complaint.attachments?.length ? (
             <div>
               <strong>Attachments:</strong>
-              <ul className="mt-2 space-y-2">
-                {complaint.attachments.map((attachment) => (
-                  <li key={attachment.url}>
-                    <a
-                      href={attachment.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="break-all text-emerald-700 hover:underline"
-                    >
-                      {attachment.name}
-                    </a>
-                  </li>
-                ))}
-              </ul>
+              <div className="mt-2">
+                <ComplaintAttachments complaintId={complaint.id} attachments={complaint.attachments} />
+              </div>
             </div>
           ) : null}
         </div>

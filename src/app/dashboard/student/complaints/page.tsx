@@ -115,7 +115,7 @@ export default function ComplaintPage() {
       }
 
       if (role === 'admin') {
-        router.replace('/dashboard/admin');
+        router.replace('/dashboard/staff');
         return;
       }
 

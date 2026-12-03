@@ -52,7 +52,7 @@ export default function SignupPage() {
         createdAt: serverTimestamp(),
       });
 
-      router.push('/dashboard/student');
+      router.push('/dashboard/student/profile');
     } catch (error: any) {
       setMessage(error?.message || 'Signup failed. Please try again.');
       console.error(error);

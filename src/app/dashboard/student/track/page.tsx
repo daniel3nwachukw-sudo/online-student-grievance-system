@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -12,9 +12,12 @@ import {
   query,
   where,
   Unsubscribe,
-  orderBy,
 } from 'firebase/firestore';
-import { auth, db } from '@/src/lib/firebase';
+import { httpsCallable } from 'firebase/functions';
+import DashboardLayout from '@/src/components/dashboard/DashboardLayout';
+import StudentSidebar from '@/src/components/dashboard/StudentSidebar';
+import ComplaintAttachments from '@/src/components/dashboard/ComplaintAttachments';
+import { auth, db, functions, type ComplaintAttachment } from '@/src/lib/firebase';
 import {
   Search,
   AlertTriangle,
@@ -35,6 +38,19 @@ type ComplaintItem = {
     seconds?: number;
     nanoseconds?: number;
   } | null;
+  response?: string;
+  attachments?: ComplaintAttachment[];
+};
+
+type AnonymousTrackingResult = {
+  complaintId: string;
+  title: string;
+  description: string;
+  category: string;
+  status: string;
+  response: string;
+  createdAtMs: number | null;
+  attachments: ComplaintAttachment[];
 };
 
 type Step = 'pending' | 'inprogress' | 'resolved' | 'rejected';
@@ -177,6 +193,34 @@ export default function TrackComplaintPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [complaints, setComplaints] = useState<ComplaintItem[]>([]);
+  const [trackingCode, setTrackingCode] = useState('');
+  const [anonymousComplaint, setAnonymousComplaint] =
+    useState<AnonymousTrackingResult | null>(null);
+  const [trackingLoading, setTrackingLoading] = useState(false);
+  const [trackingError, setTrackingError] = useState<string | null>(null);
+
+  async function handleAnonymousLookup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setTrackingError(null);
+    setAnonymousComplaint(null);
+    setTrackingLoading(true);
+
+    try {
+      const lookup = httpsCallable<{ code: string }, AnonymousTrackingResult>(
+        functions,
+        'lookupAnonymousComplaint'
+      );
+      const result = await lookup({ code: trackingCode.trim() });
+      setAnonymousComplaint(result.data);
+    } catch (error) {
+      console.error('Could not look up anonymous complaint:', error);
+      setTrackingError(
+        error instanceof Error ? error.message : 'Could not find a complaint for that code.'
+      );
+    } finally {
+      setTrackingLoading(false);
+    }
+  }
 
   useEffect(() => {
     let unsubscribeComplaints: Unsubscribe | undefined;
@@ -194,38 +238,48 @@ export default function TrackComplaintPage() {
       }
 
       const userData = userSnap.data();
-      if (userData.role === 'staff') {
+      if (userData.role === 'staff' || userData.role === 'admin') {
         router.replace('/dashboard/staff');
         return;
       }
 
-      if (userData.role === 'admin') {
-        router.replace('/dashboard/admin');
+      if (userData.role !== 'student') {
+        router.replace('/signin');
         return;
       }
 
       const q = query(
         collection(db, 'complaints'),
-        where('studentId', '==', user.uid),
-        orderBy('createdAt', 'desc')
+        where('reporterId', '==', user.uid)
       );
 
-      unsubscribeComplaints = onSnapshot(q, (snapshot) => {
-        const items = snapshot.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            title: data.title || data.complaintTitle || '',
-            description: data.description || '',
-            category: data.category || '',
-            status: data.status || 'Pending',
-            createdAt: data.createdAt || null,
-          };
-        });
+      unsubscribeComplaints = onSnapshot(
+        q,
+        (snapshot) => {
+          const items = snapshot.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              title: data.title || data.complaintTitle || '',
+              description: data.description || '',
+              category: data.category || '',
+              status: data.status || 'Pending',
+              createdAt: data.createdAt || null,
+            };
+          });
 
-        setComplaints(items);
-        setLoading(false);
-      });
+          setComplaints(
+            items.sort(
+              (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)
+            )
+          );
+          setLoading(false);
+        },
+        (error) => {
+          console.error('Could not load student complaints:', error);
+          setLoading(false);
+        }
+      );
     });
 
     return () => {
@@ -246,21 +300,21 @@ export default function TrackComplaintPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50">
+      <DashboardLayout title="Track Complaints" sidebar={<StudentSidebar />}>
         <p className="text-lg font-medium text-slate-600">Loading complaint tracker...</p>
-      </main>
+      </DashboardLayout>
     );
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 p-6">
+    <DashboardLayout title="Track Complaints" sidebar={<StudentSidebar />}>
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="rounded-3xl bg-white p-6 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h1 className="text-2xl font-bold text-slate-900">Track Complaints</h1>
               <p className="mt-1 text-slate-600">
-                Follow the progress of every complaint you submitted.
+                Follow your named complaints or use a private code for an anonymous complaint.
               </p>
             </div>
 
@@ -280,6 +334,72 @@ export default function TrackComplaintPage() {
           <StatCard icon={AlertTriangle} label="In Progress" value={stats.progress} />
           <StatCard icon={CircleCheckBig} label="Resolved" value={stats.resolved} />
         </div>
+
+        <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
+          <h2 className="text-lg font-bold text-slate-900">Track an anonymous complaint</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Enter the private tracking code shown when you submitted the complaint.
+          </p>
+          <form onSubmit={handleAnonymousLookup} className="mt-4 flex flex-col gap-3 sm:flex-row">
+            <label className="min-w-0 flex-1">
+              <span className="sr-only">Anonymous tracking code</span>
+              <input
+                value={trackingCode}
+                onChange={(event) => setTrackingCode(event.target.value)}
+                placeholder="XXXX-XXXX-XXXX-XXXX"
+                required
+                className="w-full rounded-xl border border-slate-300 px-4 py-3 uppercase tracking-wider outline-none focus:border-blue-500"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={trackingLoading}
+              className="rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+            >
+              {trackingLoading ? 'Checking...' : 'Track'}
+            </button>
+          </form>
+
+          {trackingError ? (
+            <p role="alert" className="mt-3 break-words text-sm text-red-700">
+              {trackingError}
+            </p>
+          ) : null}
+
+          {anonymousComplaint ? (
+            <article className="mt-5 rounded-2xl border border-violet-100 bg-violet-50 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-slate-900">
+                    {anonymousComplaint.title || 'Anonymous complaint'}
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-600">
+                    {anonymousComplaint.category || 'General'} · Anonymous
+                  </p>
+                </div>
+                <StatusTag status={normalizeStatus(anonymousComplaint.status)} />
+              </div>
+              <TrackLine status={anonymousComplaint.status} />
+              {anonymousComplaint.response ? (
+                <div className="mt-4 rounded-xl bg-white p-4">
+                  <h4 className="font-semibold text-slate-900">Staff response</h4>
+                  <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">
+                    {anonymousComplaint.response}
+                  </p>
+                </div>
+              ) : null}
+              {anonymousComplaint.attachments.length ? (
+                <div className="mt-4 rounded-xl bg-white p-4">
+                  <h4 className="mb-2 font-semibold text-slate-900">Attachments</h4>
+                  <ComplaintAttachments
+                    complaintId={anonymousComplaint.complaintId}
+                    attachments={anonymousComplaint.attachments}
+                  />
+                </div>
+              ) : null}
+            </article>
+          ) : null}
+        </section>
 
         <div className="rounded-3xl border border-slate-100 bg-white shadow-sm">
           <div className="border-b border-slate-100 px-5 py-4">
@@ -344,7 +464,7 @@ export default function TrackComplaintPage() {
           )}
         </div>
       </div>
-    </main>
+    </DashboardLayout>
   );
 }
 

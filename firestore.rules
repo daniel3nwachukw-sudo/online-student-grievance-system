@@ -78,7 +78,7 @@ service cloud.firestore {
     }
 
     match /departments/{departmentId} {
-      allow read: if isStaff();
+      allow read: if isSignedIn();
       allow write: if false;
     }
 

@@ -20,7 +20,7 @@ export default function StaffGuard({ children }: { children: React.ReactNode }) 
       const snap = await getDoc(doc(db, 'users', user.uid));
       const role = snap.exists() ? snap.data().role : 'student';
 
-      if (role !== 'staff') {
+      if (role !== 'staff' && role !== 'admin') {
         router.replace('/dashboard/student');
         return;
       }

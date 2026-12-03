@@ -27,7 +27,7 @@ export default function SigninPage() {
       const snap = await getDoc(doc(db, 'users', user.uid));
       const role = snap.exists() ? snap.data().role : 'student';
 
-      if (role === 'staff') {
+      if (role === 'staff' || role === 'admin') {
         router.push('/dashboard/staff');
       } else {
         router.push('/dashboard/student');

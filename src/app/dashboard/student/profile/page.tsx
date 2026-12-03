@@ -4,7 +4,10 @@ import { useEffect, useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
-import { auth, db } from '@/src/lib/firebase';
+import { httpsCallable } from 'firebase/functions';
+import { auth, db, functions } from '@/src/lib/firebase';
+import DashboardLayout from '@/src/components/dashboard/DashboardLayout';
+import StudentSidebar from '@/src/components/dashboard/StudentSidebar';
 import {
   UserRound,
   Mail,
@@ -19,11 +22,13 @@ type ProfileData = {
   fullName?: string;
   email?: string;
   matricNo?: string;
+  matricNumber?: string;
   department?: string;
   level?: string;
   semester?: string;
   session?: string;
   phone?: string;
+  phoneNumber?: string;
   role?: string;
 };
 
@@ -33,16 +38,17 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [userId, setUserId] = useState('');
   const [message, setMessage] = useState<string | null>(null);
+  const [departments, setDepartments] = useState<string[]>([]);
 
   const [profile, setProfile] = useState({
     fullName: '',
     email: '',
-    matricNo: '',
+    matricNumber: '',
     department: '',
     level: '',
     semester: '',
     session: '',
-    phone: '',
+    phoneNumber: '',
   });
 
   useEffect(() => {
@@ -72,20 +78,38 @@ export default function ProfilePage() {
 
       if (data.role === 'admin') {
         setLoading(false);
-        router.replace('/dashboard/admin');
+        router.replace('/dashboard/staff');
         return;
       }
 
+      const profileDepartment = data.department || '';
       setProfile({
         fullName: data.fullName || user.displayName || '',
         email: data.email || user.email || '',
-        matricNo: data.matricNo || '',
-        department: data.department || '',
+        matricNumber: data.matricNumber || data.matricNo || '',
+        department: profileDepartment,
         level: data.level || '',
         semester: data.semester || '',
         session: data.session || '',
-        phone: data.phone || '',
+        phoneNumber: data.phoneNumber || data.phone || '',
       });
+
+      try {
+        const getDepartments = httpsCallable<void, { departments: string[] }>(
+          functions,
+          'getAvailableDepartments'
+        );
+        const result = await getDepartments();
+        const available = result.data.departments;
+        setDepartments(
+          profileDepartment && !available.includes(profileDepartment)
+            ? [...available, profileDepartment].sort((a, b) => a.localeCompare(b))
+            : available
+        );
+      } catch (error) {
+        console.error('Could not load available departments:', error);
+        setMessage('Could not load department choices. You can enter your department manually.');
+      }
 
       setLoading(false);
     });
@@ -106,6 +130,14 @@ export default function ProfilePage() {
     setMessage(null);
 
     try {
+      if (!profile.department.trim()) {
+        setMessage('Select or enter your department before saving.');
+        return;
+      }
+      if (!profile.level.trim()) {
+        setMessage('Enter your current level before saving.');
+        return;
+      }
       await updateDoc(doc(db, 'users', userId), profile);
       setMessage('Profile updated successfully.');
     } catch (error: any) {
@@ -117,14 +149,14 @@ export default function ProfilePage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50">
+      <DashboardLayout title="My Profile" sidebar={<StudentSidebar />}>
         <p className="text-lg font-medium text-slate-600">Loading profile...</p>
-      </main>
+      </DashboardLayout>
     );
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 p-6">
+    <DashboardLayout title="My Profile" sidebar={<StudentSidebar />}>
       <div className="mx-auto max-w-4xl rounded-3xl bg-white p-6 shadow-sm">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900">My Profile</h1>
@@ -136,12 +168,48 @@ export default function ProfilePage() {
         <form onSubmit={handleSubmit} className="grid gap-4 md:grid-cols-2">
           <InputField icon={UserRound} label="Full Name" name="fullName" value={profile.fullName} onChange={handleChange} />
           <InputField icon={Mail} label="Email" name="email" value={profile.email} onChange={handleChange} />
-          <InputField icon={Hash} label="Matric No." name="matricNo" value={profile.matricNo} onChange={handleChange} />
-          <InputField icon={School} label="Department" name="department" value={profile.department} onChange={handleChange} />
-          <InputField icon={BookOpen} label="Level" name="level" value={profile.level} onChange={handleChange} />
+          <InputField icon={Hash} label="Matric No." name="matricNumber" value={profile.matricNumber} onChange={handleChange} />
+          <label className="grid gap-2">
+            <span className="text-sm font-medium text-slate-700">Department</span>
+            {departments.length ? (
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                <School size={18} className="shrink-0 text-slate-400" />
+                <select
+                  name="department"
+                  value={profile.department}
+                  onChange={(event) =>
+                    setProfile((previous) => ({
+                      ...previous,
+                      department: event.target.value,
+                    }))
+                  }
+                  required
+                  className="w-full min-w-0 bg-transparent outline-none"
+                >
+                  <option value="" disabled>Select your department</option>
+                  {departments.map((department) => (
+                    <option key={department} value={department}>{department}</option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                <School size={18} className="shrink-0 text-slate-400" />
+                <input
+                  name="department"
+                  value={profile.department}
+                  onChange={handleChange}
+                  required
+                  className="w-full bg-transparent outline-none"
+                  placeholder="Enter your department"
+                />
+              </div>
+            )}
+          </label>
+          <InputField icon={BookOpen} label="Level" name="level" value={profile.level} onChange={handleChange} required />
           <InputField icon={BookOpen} label="Semester" name="semester" value={profile.semester} onChange={handleChange} />
           <InputField icon={BookOpen} label="Session" name="session" value={profile.session} onChange={handleChange} />
-          <InputField icon={Phone} label="Phone" name="phone" value={profile.phone} onChange={handleChange} />
+          <InputField icon={Phone} label="Phone" name="phoneNumber" value={profile.phoneNumber} onChange={handleChange} />
 
           <div className="md:col-span-2 flex items-center justify-between">
             <p className="text-sm text-slate-500">
@@ -162,7 +230,7 @@ export default function ProfilePage() {
           ) : null}
         </form>
       </div>
-    </main>
+    </DashboardLayout>
   );
 }
 
@@ -172,22 +240,25 @@ function InputField({
   name,
   value,
   onChange,
+  required = false,
 }: {
   icon: React.ElementType;
   label: string;
   name: string;
   value: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  required?: boolean;
 }) {
   return (
     <label className="grid gap-2">
-      <span className="text-sm font-medium text-slate-700">{label}</span>
+      {label ? <span className="text-sm font-medium text-slate-700">{label}</span> : null}
       <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
         <Icon size={18} className="text-slate-400" />
         <input
           name={name}
           value={value}
           onChange={onChange}
+          required={required}
           className="w-full bg-transparent outline-none"
         />
       </div>

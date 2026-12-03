@@ -38,15 +38,12 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         const role = snap.data()?.role;
 
         const allowed =
-          (role === 'admin' && pathname.startsWith('/dashboard/admin')) ||
-          (role === 'staff' && pathname.startsWith('/dashboard/staff')) ||
+          ((role === 'admin' || role === 'staff') && pathname.startsWith('/dashboard/staff')) ||
           (role === 'student' && pathname.startsWith('/dashboard/student'));
 
         if (!allowed) {
           router.replace(
-            role === 'admin'
-              ? '/dashboard/admin'
-              : role === 'staff'
+            role === 'admin' || role === 'staff'
               ? '/dashboard/staff'
               : '/dashboard/student'
           );

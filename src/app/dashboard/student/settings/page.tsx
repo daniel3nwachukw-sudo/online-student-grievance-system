@@ -77,7 +77,7 @@ export default function SettingsPage() {
       }
 
       if (data.role === 'admin') {
-        router.replace('/dashboard/admin');
+        router.replace('/dashboard/staff');
         return;
       }
 

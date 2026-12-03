@@ -1,4 +1,3 @@
-const { createHash } = require('crypto');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const {
@@ -10,6 +9,10 @@ const { getAuth } = require('firebase-admin/auth');
 const { FieldValue, getFirestore } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
 const { getStorage } = require('firebase-admin/storage');
+const {
+  getAnonymousTrackingId,
+  normalizeAnonymousTrackingCode,
+} = require('./anonymous-tracking');
 
 setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
 initializeApp({ storageBucket: 'online-student-grievance.firebasestorage.app' });
@@ -121,21 +124,46 @@ exports.deleteManagedUser = onCall(async (request) => {
   return { success: true };
 });
 
+exports.getAvailableDepartments = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Sign in to load available departments.');
+  }
+
+  const [departmentSnapshot, userSnapshot] = await Promise.all([
+    db.collection('departments').get(),
+    db.collection('users').select('department', 'role').get(),
+  ]);
+  const departments = new Map();
+
+  departmentSnapshot.docs.forEach((department) => {
+    const name = department.data().name;
+    if (typeof name === 'string' && name.trim()) {
+      departments.set(name.trim().toLocaleLowerCase(), name.trim());
+    }
+  });
+
+  userSnapshot.docs.forEach((user) => {
+    const data = user.data();
+    const name = typeof data.department === 'string' ? data.department.trim() : '';
+    if (data.role === 'student' && name) {
+      departments.set(name.toLocaleLowerCase(), name);
+    }
+  });
+
+  return { departments: Array.from(departments.values()).sort((a, b) => a.localeCompare(b)) };
+});
+
 exports.lookupAnonymousComplaint = onCall(async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in to track your anonymous complaint.');
   }
 
-  const providedCode = request.data && request.data.code;
-  const code =
-    typeof providedCode === 'string'
-      ? providedCode.replace(/[-\s]/g, '').toUpperCase()
-      : '';
-  if (!/^[A-HJ-NP-Z2-9]{16}$/.test(code)) {
+  const code = normalizeAnonymousTrackingCode(request.data && request.data.code);
+  if (!code) {
     throw new HttpsError('invalid-argument', 'Enter a valid anonymous tracking code.');
   }
 
-  const trackingId = createHash('sha256').update(code).digest('hex');
+  const trackingId = getAnonymousTrackingId(code);
   const trackingSnapshot = await db
     .collection('anonymousTrackers')
     .doc(trackingId)
@@ -170,6 +198,7 @@ exports.lookupAnonymousComplaint = onCall(async (request) => {
     : [];
 
   return {
+    complaintId: complaintSnapshot.id,
     title: complaint.title || '',
     description: complaint.description || '',
     category: complaint.category || '',
@@ -181,6 +210,76 @@ exports.lookupAnonymousComplaint = onCall(async (request) => {
         : null,
     attachments,
   };
+});
+
+exports.getComplaintAttachmentUrl = onCall(async (request) => {
+  const userId = request.auth && request.auth.uid;
+  const complaintId = request.data && request.data.complaintId;
+  const attachmentPath = request.data && request.data.path;
+
+  if (!userId) {
+    throw new HttpsError('unauthenticated', 'Sign in to download complaint attachments.');
+  }
+  if (
+    typeof complaintId !== 'string' ||
+    typeof attachmentPath !== 'string' ||
+    !attachmentPath.startsWith(`complaintAttachments/${complaintId}/`)
+  ) {
+    throw new HttpsError('invalid-argument', 'Invalid complaint attachment.');
+  }
+
+  const [complaintSnapshot, userSnapshot] = await Promise.all([
+    db.collection('complaints').doc(complaintId).get(),
+    db.collection('users').doc(userId).get(),
+  ]);
+  if (!complaintSnapshot.exists || !userSnapshot.exists) {
+    throw new HttpsError('not-found', 'Complaint attachment not found.');
+  }
+
+  const complaint = complaintSnapshot.data();
+  const role = userSnapshot.data().role;
+  const isStaff = role === 'staff' || role === 'admin';
+  const isReporter = complaint.reporterId === userId || complaint.studentId === userId;
+  let ownsAnonymousTrackingCode = false;
+
+  if (complaint.anonymous === true && typeof complaint.trackingLookupId === 'string') {
+    const tracker = await db
+      .collection('anonymousTrackers')
+      .doc(complaint.trackingLookupId)
+      .get();
+    ownsAnonymousTrackingCode = tracker.exists && tracker.data().ownerUid === userId;
+  }
+
+  const hasAttachment =
+    Array.isArray(complaint.attachments) &&
+    complaint.attachments.some(
+      (attachment) =>
+        attachment &&
+        attachment.path === attachmentPath &&
+        typeof attachment.name === 'string'
+    );
+
+  if (
+    !hasAttachment ||
+    (!isStaff && !isReporter && !ownsAnonymousTrackingCode)
+  ) {
+    throw new HttpsError('permission-denied', 'You cannot access this attachment.');
+  }
+
+  const attachment = complaint.attachments.find(
+    (item) => item.path === attachmentPath
+  );
+  const safeName = attachment.name.replace(/[\r\n"]/g, '_');
+  const [url] = await getStorage()
+    .bucket()
+    .file(attachmentPath)
+    .getSignedUrl({
+      action: 'read',
+      expires: Date.now() + 5 * 60 * 1000,
+      responseDisposition: `attachment; filename="${safeName}"`,
+    });
+
+  return { url };
 });
 
 async function sendToTokenSnapshots(tokenSnapshots, title, body, url) {
