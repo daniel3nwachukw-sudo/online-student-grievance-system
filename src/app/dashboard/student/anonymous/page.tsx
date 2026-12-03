@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, ChangeEvent, FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from '@/src/lib/firebase';
 import { useUserProfile } from '@/src/hooks/useUserProfile';
@@ -16,7 +16,6 @@ const categories = ['Academic', 'Facilities', 'Safety', 'Staff', 'Examination', 
 const semesters = ['First Semester', 'Second Semester'];
 
 export default function AnonymousComplaintPage() {
-  const router = useRouter();
   const { profile } = useUserProfile();
 
   const [user, setUser] = useState<User | null>(null);
@@ -28,6 +27,8 @@ export default function AnonymousComplaintPage() {
   const [issueSemester, setIssueSemester] = useState(profile?.semester || 'First Semester');
   const [message, setMessage] = useState<string | null>(null);
   const [severity, setSeverity] = useState<string | null>(null);
+  const [trackingCode, setTrackingCode] = useState<string | null>(null);
+  const [copyMessage, setCopyMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => setUser(u));
@@ -48,12 +49,19 @@ export default function AnonymousComplaintPage() {
     const arr = Array.from(list);
 
     if (arr.length > MAX_FILES) {
+      setFiles([]);
       setMessage(`You can upload up to ${MAX_FILES} files.`);
       return;
     }
 
     for (const f of arr) {
+      if (!f.type.startsWith('image/') && f.type !== 'application/pdf') {
+        setFiles([]);
+        setMessage(`File "${f.name}" must be an image or PDF.`);
+        return;
+      }
       if (f.size > MAX_FILE_SIZE) {
+        setFiles([]);
         setMessage(`File "${f.name}" is too large. Max ${MAX_FILE_SIZE / (1024 * 1024)} MB.`);
         return;
       }
@@ -107,26 +115,83 @@ export default function AnonymousComplaintPage() {
 
     setLoading(true);
 
-    try {await submitGrievance({
-  title,
-  description,
-  category,
-  department,
-  issueSemester,
-  issueSession: profile?.session || '2025/2026',
-  issueLevel,
-  anonymous: true,
-  reporterId: 'anonymous',
-  reporterName: 'Anonymous',
-});
+    try {
+      const result = await submitGrievance({
+        title,
+        description,
+        category,
+        department,
+        issueSemester,
+        issueSession: profile?.session || '2025/2026',
+        issueLevel,
+        anonymous: true,
+        reporterId: user.uid,
+        reporterName: 'Anonymous',
+        files,
+      });
 
-      router.push('/dashboard/student');
+      if (!result.trackingCode) {
+        throw new Error('The complaint was submitted, but a tracking code could not be created.');
+      }
+      setTrackingCode(result.trackingCode);
     } catch (error: any) {
       console.error('SUBMIT ERROR:', error);
       setMessage(error?.message || 'Failed to submit complaint.');
     } finally {
       setLoading(false);
     }
+  }
+
+  if (trackingCode) {
+    return (
+      <DashboardLayout sidebar={<StudentSidebar />}>
+        <section className="mx-auto w-full max-w-2xl rounded-3xl bg-white p-6 shadow-lg sm:p-8">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+            <ShieldCheck size={26} />
+          </div>
+          <h1 className="mt-4 text-center text-2xl font-bold text-slate-900">
+            Anonymous complaint submitted
+          </h1>
+          <p className="mt-2 text-center text-slate-600">
+            Save this code. It is required to track your complaint and will only be shown once.
+          </p>
+
+          <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
+            <code className="break-all text-lg font-bold tracking-wider text-slate-900 sm:text-2xl">
+              {trackingCode}
+            </code>
+          </div>
+
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(trackingCode);
+                setCopyMessage('Tracking code copied.');
+              } catch (error) {
+                console.error('Could not copy anonymous tracking code:', error);
+                setCopyMessage('Copy failed. Please write down the code above.');
+              }
+            }}
+            className="mt-4 w-full rounded-2xl border border-slate-200 px-4 py-3 font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Copy tracking code
+          </button>
+          {copyMessage ? (
+            <p aria-live="polite" className="mt-2 text-center text-sm text-slate-600">
+              {copyMessage}
+            </p>
+          ) : null}
+
+          <Link
+            href="/dashboard/student/track"
+            className="mt-4 inline-flex w-full items-center justify-center rounded-2xl bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800"
+          >
+            Track complaint
+          </Link>
+        </section>
+      </DashboardLayout>
+    );
   }
 
   return (
@@ -222,9 +287,15 @@ export default function AnonymousComplaintPage() {
 
           <label className="grid gap-2">
             <span className="font-medium">Attachments</span>
-            <input className="block w-full min-w-0 text-sm" type="file" multiple onChange={handleFileChange} />
+            <input
+              className="block w-full min-w-0 text-sm"
+              type="file"
+              accept="image/*,application/pdf"
+              multiple
+              onChange={handleFileChange}
+            />
             <small className="text-sm text-slate-500">
-              Max {MAX_FILES} files, {MAX_FILE_SIZE / (1024 * 1024)} MB each.
+              Images or PDFs only. Max {MAX_FILES} files, {MAX_FILE_SIZE / (1024 * 1024)} MB each.
             </small>
           </label>
 

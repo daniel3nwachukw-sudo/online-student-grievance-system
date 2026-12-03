@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { doc, getDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { useParams, useRouter } from 'next/navigation';
 import { db } from '@/src/lib/firebase';
+import { deleteComplaint } from '@/src/lib/user';
 
 type Complaint = {
   id: string;
@@ -108,7 +109,7 @@ export default function Page() {
 
   const removeComplaint = async () => {
     if (!id) return;
-    await deleteDoc(doc(db, 'complaints', id));
+    await deleteComplaint(id);
     router.push('/dashboard/staff/report-analytics');
   };
 

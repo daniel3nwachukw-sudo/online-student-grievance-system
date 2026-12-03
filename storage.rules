@@ -1,0 +1,27 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isStaff() {
+      return request.auth != null &&
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role in ['staff', 'admin'];
+    }
+
+    match /complaintAttachments/{complaintId}/{fileName} {
+      allow read: if request.auth != null &&
+        (
+          isStaff() ||
+          resource.metadata.ownerUid == request.auth.uid
+        );
+      allow create: if request.auth != null &&
+        request.resource.metadata.ownerUid == request.auth.uid &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*|application/pdf');
+      allow delete: if request.auth != null &&
+        (
+          isStaff() ||
+          resource.metadata.ownerUid == request.auth.uid
+        );
+      allow update: if false;
+    }
+  }
+}

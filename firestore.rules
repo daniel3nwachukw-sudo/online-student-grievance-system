@@ -41,7 +41,13 @@ service cloud.firestore {
 
     match /complaints/{complaintId} {
       allow read: if isStaff() ||
-        (isSignedIn() && resource.data.reporterId == request.auth.uid);
+        (
+          isSignedIn() &&
+          (
+            resource.data.reporterId == request.auth.uid ||
+            resource.data.studentId == request.auth.uid
+          )
+        );
       allow create: if isSignedIn() &&
         request.resource.data.anonymous is bool &&
         (
@@ -56,6 +62,19 @@ service cloud.firestore {
           )
         );
       allow update, delete: if isStaff();
+    }
+
+    match /anonymousTrackers/{trackingId} {
+      allow create: if isSignedIn() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.complaintId is string &&
+        getAfter(
+          /databases/$(database)/documents/complaints/$(request.resource.data.complaintId)
+        ).data.anonymous == true &&
+        getAfter(
+          /databases/$(database)/documents/complaints/$(request.resource.data.complaintId)
+        ).data.trackingLookupId == trackingId;
+      allow read, update, delete: if false;
     }
 
     match /departments/{departmentId} {

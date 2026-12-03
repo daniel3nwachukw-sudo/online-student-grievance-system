@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
-import { db } from '@/src/lib/firebase';
+import { db, type ComplaintAttachment } from '@/src/lib/firebase';
 import DashboardLayout from '@/src/components/dashboard/DashboardLayout';
 import StaffSidebar from '@/src/components/dashboard/StaffSidebar';
 import { ArrowLeft, Send, CheckCircle2, Loader2 } from 'lucide-react';
@@ -16,6 +16,7 @@ type Complaint = {
   department?: string;
   status?: string;
   response?: string;
+  attachments?: ComplaintAttachment[];
 };
 
 export default function ComplaintResponsePage() {
@@ -55,6 +56,14 @@ export default function ComplaintResponsePage() {
           department: data.department ?? '',
           status: data.status ?? 'Pending',
           response: data.response ?? '',
+          attachments: Array.isArray(data.attachments)
+            ? data.attachments.filter(
+                (attachment): attachment is ComplaintAttachment =>
+                  typeof attachment?.name === 'string' &&
+                  typeof attachment?.url === 'string' &&
+                  typeof attachment?.contentType === 'string'
+              )
+            : [],
         });
         setResponse(data.response ?? '');
         setStatus(data.status ?? 'In Progress');
@@ -126,6 +135,26 @@ export default function ComplaintResponsePage() {
             <div className="rounded-3xl border bg-white p-6 shadow-sm">
               <h2 className="text-xl font-semibold text-slate-900">{complaint.title}</h2>
               <p className="mt-3 text-slate-700">{complaint.description}</p>
+
+              {complaint.attachments?.length ? (
+                <div className="mt-5 rounded-2xl bg-slate-50 p-4">
+                  <h3 className="font-semibold text-slate-900">Attachments</h3>
+                  <ul className="mt-2 space-y-2 text-sm">
+                    {complaint.attachments.map((attachment) => (
+                      <li key={attachment.url}>
+                        <a
+                          href={attachment.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="break-all font-medium text-emerald-700 hover:underline"
+                        >
+                          {attachment.name}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
 
               <div className="mt-5 space-y-3 text-sm text-slate-600">
                 <div className="rounded-2xl bg-slate-50 px-4 py-3">

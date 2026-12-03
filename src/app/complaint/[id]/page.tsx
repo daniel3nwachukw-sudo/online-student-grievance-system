@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { doc, getDoc } from 'firebase/firestore';
-import { db } from '@/src/lib/firebase';
+import { db, type ComplaintAttachment } from '@/src/lib/firebase';
 
 type Complaint = {
   id: string;
@@ -16,6 +16,7 @@ type Complaint = {
   issueSession: string;
   description: string;
   reporterName?: string;
+  attachments?: ComplaintAttachment[];
 };
 
 export default function ComplaintDetailsPage() {
@@ -40,6 +41,9 @@ export default function ComplaintDetailsPage() {
           setComplaint({
             id: complaintSnap.id,
             ...(complaintSnap.data() as Omit<Complaint, 'id'>),
+            attachments: Array.isArray(complaintSnap.data().attachments)
+              ? complaintSnap.data().attachments
+              : [],
           });
         } else {
           setComplaint(null);
@@ -117,6 +121,26 @@ export default function ComplaintDetailsPage() {
               {complaint.description}
             </p>
           </div>
+
+          {complaint.attachments?.length ? (
+            <div>
+              <strong>Attachments:</strong>
+              <ul className="mt-2 space-y-2">
+                {complaint.attachments.map((attachment) => (
+                  <li key={attachment.url}>
+                    <a
+                      href={attachment.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="break-all text-emerald-700 hover:underline"
+                    >
+                      {attachment.name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
       </div>
     </main>

@@ -86,12 +86,19 @@ export default function NewComplaintPage() {
     const arr = Array.from(list);
 
     if (arr.length > MAX_FILES) {
+      setFiles([]);
       setMessage(`You can upload up to ${MAX_FILES} files.`);
       return;
     }
 
     for (const f of arr) {
+      if (!f.type.startsWith('image/') && f.type !== 'application/pdf') {
+        setFiles([]);
+        setMessage(`File "${f.name}" must be an image or PDF.`);
+        return;
+      }
       if (f.size > MAX_FILE_SIZE) {
+        setFiles([]);
         setMessage(`File "${f.name}" is too large. Max ${MAX_FILE_SIZE / (1024 * 1024)} MB.`);
         return;
       }
@@ -163,6 +170,7 @@ export default function NewComplaintPage() {
         anonymous: false,
         reporterId: user.uid,
         reporterName: studentName,
+        files,
       });
 
       router.push('/dashboard/student');
@@ -267,9 +275,15 @@ export default function NewComplaintPage() {
 
           <label className="grid gap-2">
             <span className="font-medium">Attachments</span>
-            <input className="block w-full min-w-0 text-sm" type="file" multiple onChange={handleFileChange} />
+            <input
+              className="block w-full min-w-0 text-sm"
+              type="file"
+              accept="image/*,application/pdf"
+              multiple
+              onChange={handleFileChange}
+            />
             <small className="text-sm text-slate-500">
-              Max {MAX_FILES} files, {MAX_FILE_SIZE / (1024 * 1024)} MB each.
+              Images or PDFs only. Max {MAX_FILES} files, {MAX_FILE_SIZE / (1024 * 1024)} MB each.
             </small>
           </label>
 

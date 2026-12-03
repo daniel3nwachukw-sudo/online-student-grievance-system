@@ -13,6 +13,8 @@ import {
   ref,
   uploadBytes,
   getDownloadURL,
+  listAll,
+  deleteObject,
 } from 'firebase/storage';
 
 import { db, storage } from './firebase';
@@ -117,6 +119,9 @@ export async function updateComplaintStatus(
 export async function deleteComplaint(
   complaintId: string
 ): Promise<void> {
+  const attachmentFolder = ref(storage, `complaintAttachments/${complaintId}`);
+  const attachments = await listAll(attachmentFolder);
+  await Promise.all(attachments.items.map(deleteObject));
   await deleteDoc(doc(db, 'complaints', complaintId));
 }
 

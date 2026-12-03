@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
-import { auth, db } from '@/src/lib/firebase';
+import { auth, db, type ComplaintAttachment } from '@/src/lib/firebase';
 import {
   ArrowLeft,
   ClipboardList,
@@ -28,6 +28,7 @@ type Complaint = {
   reporterLevel?: string;
   issueSemester?: string;
   issueSession?: string;
+  attachments?: ComplaintAttachment[];
   createdAt?:
     | {
         seconds?: number;
@@ -163,6 +164,14 @@ export default function ComplaintDetailPage() {
         reporterLevel: data.reporterLevel || '',
         issueSemester: data.issueSemester || '',
         issueSession: data.issueSession || '',
+        attachments: Array.isArray(data.attachments)
+          ? data.attachments.filter(
+              (attachment): attachment is ComplaintAttachment =>
+                typeof attachment?.name === 'string' &&
+                typeof attachment?.url === 'string' &&
+                typeof attachment?.contentType === 'string'
+            )
+          : [],
         createdAt: data.createdAt || null,
       });
 
@@ -242,6 +251,28 @@ export default function ComplaintDetailPage() {
                   {complaint.description}
                 </p>
               </div>
+
+              {complaint.attachments?.length ? (
+                <div className="rounded-2xl bg-slate-50 p-5">
+                  <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+                    Attachments
+                  </h2>
+                  <ul className="mt-3 space-y-2">
+                    {complaint.attachments.map((attachment) => (
+                      <li key={attachment.url}>
+                        <a
+                          href={attachment.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="break-all font-medium text-blue-700 hover:underline"
+                        >
+                          {attachment.name}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
 
               <div className="rounded-2xl bg-slate-50 p-5">
                 <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">

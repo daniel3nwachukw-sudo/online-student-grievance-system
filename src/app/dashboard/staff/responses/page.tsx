@@ -5,8 +5,7 @@ import Link from 'next/link';
 import DashboardLayout from '@/src/components/dashboard/DashboardLayout';
 import StaffSidebar from '@/src/components/dashboard/StaffSidebar';
 import { useComplaints } from '@/src/hooks/useComplaints';
-import { doc, deleteDoc } from 'firebase/firestore';
-import { db } from '@/src/lib/firebase';
+import { deleteComplaint } from '@/src/lib/user';
 import {
   MessageSquareText,
   CheckCircle2,
@@ -91,7 +90,7 @@ export default function StaffResponsesPage() {
 
     try {
       setDeletingId(reportId);
-      await deleteDoc(doc(db, 'complaints', reportId));
+      await deleteComplaint(reportId);
     } finally {
       setDeletingId(null);
     }
