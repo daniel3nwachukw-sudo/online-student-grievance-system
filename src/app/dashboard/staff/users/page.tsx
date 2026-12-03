@@ -4,10 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import StaffGuard from '@/src/components/auth/StaffGuard';
 import DashboardLayout from '@/src/components/dashboard/DashboardLayout';
 import StaffSidebar from '@/src/components/dashboard/StaffSidebar';
-import { db } from '@/src/lib/firebase';
-import { functions } from '@/src/lib/firebase';
+import { auth, db } from '@/src/lib/firebase';
 import { collection, doc, getDocs, updateDoc } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
 import { MoreHorizontal, ShieldCheck, ShieldOff, Trash2, Users } from 'lucide-react';
 
 type AppUser = {
@@ -83,8 +81,20 @@ export default function ManageUsersPage() {
     if (!confirmed) return;
 
     try {
-      const deleteManagedUser = httpsCallable(functions, 'deleteManagedUser');
-      await deleteManagedUser({ userId });
+      const currentUser = auth.currentUser;
+      if (!currentUser) throw new Error('You must be signed in to delete a user.');
+
+      const response = await fetch(`/api/staff/users/${encodeURIComponent(userId)}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${await currentUser.getIdToken()}`,
+        },
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(result.error || 'Unable to delete user.');
+      }
+
       setMessage('User account deleted; past complaints were anonymized.');
       setOpenMenuId(null);
       await fetchUsers();

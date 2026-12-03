@@ -5,8 +5,7 @@ const {
   onDocumentDeleted,
 } = require('firebase-functions/v2/firestore');
 const { initializeApp } = require('firebase-admin/app');
-const { getAuth } = require('firebase-admin/auth');
-const { FieldValue, getFirestore } = require('firebase-admin/firestore');
+const { getFirestore } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
 const { getStorage } = require('firebase-admin/storage');
 const {
@@ -18,120 +17,6 @@ setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
 initializeApp({ storageBucket: 'online-student-grievance.firebasestorage.app' });
 
 const db = getFirestore();
-
-async function getManagedCaller(request) {
-  const callerId = request.auth && request.auth.uid;
-  if (!callerId) {
-    throw new HttpsError('unauthenticated', 'Sign in to manage user accounts.');
-  }
-
-  const callerSnapshot = await db.collection('users').doc(callerId).get();
-  const role = callerSnapshot.exists ? callerSnapshot.data().role : null;
-  if (role !== 'staff' && role !== 'admin') {
-    throw new HttpsError('permission-denied', 'Staff access is required.');
-  }
-
-  return callerId;
-}
-
-async function commitOperations(operations) {
-  for (let start = 0; start < operations.length; start += 400) {
-    const batch = db.batch();
-    operations.slice(start, start + 400).forEach((operation) => operation(batch));
-    await batch.commit();
-  }
-}
-
-exports.deleteManagedUser = onCall(async (request) => {
-  const callerId = await getManagedCaller(request);
-  const userId = request.data && request.data.userId;
-
-  if (typeof userId !== 'string' || !userId.trim()) {
-    throw new HttpsError('invalid-argument', 'A user ID is required.');
-  }
-  if (userId === callerId) {
-    throw new HttpsError('failed-precondition', 'You cannot delete your own account here.');
-  }
-
-  const userRef = db.collection('users').doc(userId);
-  const userSnapshot = await userRef.get();
-  if (!userSnapshot.exists) {
-    throw new HttpsError('not-found', 'The user profile was not found.');
-  }
-  if (userSnapshot.data().role === 'admin') {
-    throw new HttpsError('failed-precondition', 'Admin accounts cannot be deleted here.');
-  }
-
-  try {
-    await getAuth().deleteUser(userId);
-  } catch (error) {
-    if (error.code !== 'auth/user-not-found') {
-      console.error('Failed to delete Firebase Auth user:', error);
-      throw new HttpsError('internal', 'The user account could not be deleted.');
-    }
-  }
-
-  const [
-    byReporterId,
-    byStudentId,
-    tokensSnapshot,
-    notificationsSnapshot,
-    trackersSnapshot,
-  ] =
-    await Promise.all([
-      db.collection('complaints').where('reporterId', '==', userId).get(),
-      db.collection('complaints').where('studentId', '==', userId).get(),
-      userRef.collection('fcmTokens').get(),
-      db.collection('notifications').where('userId', '==', userId).get(),
-      db.collection('anonymousTrackers').where('ownerUid', '==', userId).get(),
-    ]);
-
-  const complaints = new Map();
-  [...byReporterId.docs, ...byStudentId.docs].forEach((complaint) => {
-    complaints.set(complaint.ref.path, complaint.ref);
-  });
-  const anonymousComplaintSnapshots = await Promise.all(
-    trackersSnapshot.docs
-      .map((tracker) => tracker.data().complaintId)
-      .filter((complaintId) => typeof complaintId === 'string')
-      .map((complaintId) => db.collection('complaints').doc(complaintId).get())
-  );
-  anonymousComplaintSnapshots.forEach((complaint) => {
-    if (complaint.exists) complaints.set(complaint.ref.path, complaint.ref);
-  });
-
-  const operations = Array.from(complaints.values()).map((complaintRef) => (batch) => {
-    batch.update(complaintRef, {
-      reporterId: null,
-      studentId: null,
-      reporterName: FieldValue.delete(),
-      fullName: FieldValue.delete(),
-      name: FieldValue.delete(),
-      email: FieldValue.delete(),
-      attachments: [],
-    });
-  });
-
-  await Promise.all(
-    Array.from(complaints.values()).map((complaintRef) =>
-      getStorage().bucket().deleteFiles({
-        prefix: `complaintAttachments/${complaintRef.id}/`,
-      })
-    )
-  );
-
-  [
-    ...tokensSnapshot.docs,
-    ...notificationsSnapshot.docs,
-    ...trackersSnapshot.docs,
-  ].forEach((snapshot) => {
-    operations.push((batch) => batch.delete(snapshot.ref));
-  });
-  operations.push((batch) => batch.delete(userRef));
-
-  await commitOperations(operations);
-  return { success: true };
-});
 
 exports.getAvailableDepartments = onCall(async (request) => {
   if (!request.auth) {

@@ -16,9 +16,11 @@ A responsive Next.js + TypeScript web application for student complaint reportin
 
 3. Configure `NEXT_PUBLIC_FIREBASE_VAPID_KEY` in `.env.local` using the public Web Push certificate from Firebase Console.
 
-4. Deploy Hosting, Firestore rules, and Cloud Functions:
+4. Configure `FIREBASE_SERVICE_ACCOUNT` as a secret in Vercel for the staff user-deletion API. Use the JSON key for a service account with Firebase Authentication, Firestore, and Storage permissions. Never commit or share this key.
+
+5. Deploy Firestore rules and any Firebase Cloud Functions:
    ```bash
-   npm run deploy
+   firebase deploy --only firestore:rules
    ```
 
 ## Architecture
@@ -26,11 +28,12 @@ A responsive Next.js + TypeScript web application for student complaint reportin
 - `src/app/` — Next.js routes and pages
 - `src/components/` — reusable UI components
 - `src/lib/` — Firebase helpers, validation, and type definitions
-- `functions/` — secure user deletion and complaint push notifications
+- `functions/` — complaint tracking, attachment access, and push-notification callables
+- `src/app/api/staff/users/[userId]/route.ts` — staff-only user deletion API hosted by Vercel
 - `firebase.json` — Firebase Hosting, Firestore rules, and Cloud Functions
 - `firestore.rules` — Firestore security rules
 
-Cloud Functions deployment requires the Firebase Blaze plan. Phone push notifications also require HTTPS and user permission; on iOS, the site must be added to the Home Screen.
+Cloud Functions deployment requires the Firebase Blaze plan. The user-deletion API runs on Vercel and uses the server-only `FIREBASE_SERVICE_ACCOUNT` environment variable. Phone push notifications also require HTTPS and user permission; on iOS, the site must be added to the Home Screen.
 
 ## Next Steps
 
