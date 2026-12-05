@@ -9,12 +9,15 @@
     "start": "next start",
     "lint": "next lint",
     "test": "node --test functions/tests/anonymous-tracking.test.js",
+    "db:migrate": "node scripts/migrate-neon.mjs",
     "emulate": "firebase emulators:start",
     "emulate:export": "firebase emulators:export ./emulator-export",
     "emulate:import": "firebase emulators:start --import=./emulator-export",
     "deploy": "npm run build && firebase deploy --only hosting,functions,firestore:rules,storage"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "@next/env": "^14.2.5",
     "autoprefixer": "^10.4.19",
     "clsx": "^2.1.1",
     "firebase": "^11.9.0",

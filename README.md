@@ -38,6 +38,8 @@ Cloud Functions deployment requires the Firebase Blaze plan. The user-deletion A
 
 The PostgreSQL schema is a migration starting point only. The live application still uses Firebase; do not switch traffic or remove Firebase data until the Clerk, Neon, Blob, and Web Push migrations have been completed and verified.
 
+To prepare Neon, create a database, set its pooled connection string as `DATABASE_URL` in `.env.local` and in Vercel, then run `npm run db:migrate`. Applied migration filenames are recorded in `schema_migrations`, so rerunning the command safely skips completed files. This only creates the replacement schema; it does not copy Firebase data or change the live app.
+
 ## Next Steps
 
 1. Configure Firebase project and Auth providers.
