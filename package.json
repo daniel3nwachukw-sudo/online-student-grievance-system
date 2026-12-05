@@ -16,6 +16,8 @@
     "deploy": "npm run build && firebase deploy --only hosting,functions,firestore:rules,storage"
   },
   "dependencies": {
+    "@neon/config": "^1.14.17",
+    "@neon/env": "^2.1.20",
     "@neondatabase/serverless": "^1.2.2",
     "@next/env": "^14.2.5",
     "autoprefixer": "^10.4.19",

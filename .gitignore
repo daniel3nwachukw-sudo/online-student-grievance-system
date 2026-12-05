@@ -6,3 +6,4 @@ out
 .env.*
 !.env.example
 firebase-debug.log
+.neon
