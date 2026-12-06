@@ -1,3 +1,4 @@
+import { ClerkProvider } from '@clerk/nextjs';
 import type { ReactNode } from 'react';
 import './globals.css';
 import ServiceWorkerRegister from '../components/ServiceWorkerRegister';
@@ -24,8 +25,10 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        {children}
-        <ServiceWorkerRegister />
+        <ClerkProvider>
+          {children}
+          <ServiceWorkerRegister />
+        </ClerkProvider>
       </body>
     </html>
   );
